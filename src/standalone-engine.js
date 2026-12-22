@@ -18,24 +18,24 @@ const BOT_ITEMS = {
 // Opponents draft role-fit powers each round. Combat gives these catalogue
 // cards small, explicit effects where the shared panel model has none.
 const BOT_AUGMENTS = {
-  Tank: ['divine_intervention', 'tank_it_or_leave_it', 'double_defense', 'courage_of_the_colossus'],
+  Tank: ['divine_intervention', 'tank_it_or_leave_it', 'fortified', 'courage_of_the_colossus'],
   Fighter: ['giant_slayer', 'firebrand', 'critical_rhythm', 'double_tap'],
   Mage: ['infernal_conduit', 'jeweled_gauntlet', 'firebrand', 'giant_slayer'],
   Marksman: ['double_tap', 'firebrand', 'giant_slayer', 'critical_rhythm'],
   Assassin: ['giant_slayer', 'firebrand', 'critical_rhythm', 'double_tap'],
-  Support: ['our_healing', 'critical_healing', 'divine_intervention', 'infernal_conduit'],
+  Support: ['first_aid_kit', 'critical_healing', 'divine_intervention', 'infernal_conduit'],
 };
 const BOT_AUGMENT_COMBAT = {
   divine_intervention: { defense: .035 }, tank_it_or_leave_it: { defense: .02 },
-  double_defense: { defense: .025 }, courage_of_the_colossus: { defense: .04 },
-  our_healing: { receivedHealing: .04 }, critical_healing: { healing: .04 },
+  fortified: { defense: .025 }, courage_of_the_colossus: { defense: .04 },
+  first_aid_kit: { receivedHealing: .04 }, critical_healing: { healing: .04 },
   giant_slayer: { giantDamage: .05 },
   firebrand: { attack: .025 }, critical_rhythm: { attack: .025 },
   double_tap: { attack: .025 }, infernal_conduit: { attack: .025 },
   jeweled_gauntlet: { attack: .04 },
 };
 const IMMEDIATE_AUGMENT_GOLD = {
-  donation: 1750,
+  donation: 1750, upgrade_deaths_dance: 250, upgrade_sundered_sky: 500, upgrade_ravenous_hydra: 500,
   upgrade_infinity_edge: 500,
   upgrade_collector: 250,
   upgrade_immolate: 250,
@@ -185,7 +185,7 @@ function syncUnit(unit, db, refill = false) {
 function drawAugments(game, db) {
   game.offerRarity = RARITIES[Math.floor(random(game) * RARITIES.length)];
   const seen = new Set([...game.seenAugmentIds, ...game.player.augmentIds]);
-  const pool = db.augments.filter(card => card.rarity === game.offerRarity && !seen.has(card.id));
+  const pool = db.augments.filter(card => card.rarity === game.offerRarity && (!card.offerStages || card.offerStages.includes(game.round)) && !seen.has(card.id));
   if (pool.length < 3) throw new Error('当前稀有度的海克斯不足三张');
   game.augmentOffers = [];
   for (let index = 0; index < 3; index++) {
@@ -271,7 +271,7 @@ export function rerollAugments(game, db) {
   if (game.augmentRerollsRemaining <= 0) throw new Error('本次海克斯刷新次数已用完');
   const next = clone(game);
   const seen = new Set([...next.seenAugmentIds, ...next.player.augmentIds]);
-  const pool = db.augments.filter(card => card.rarity === next.offerRarity && !seen.has(card.id));
+  const pool = db.augments.filter(card => card.rarity === next.offerRarity && (!card.offerStages || card.offerStages.includes(next.round)) && !seen.has(card.id));
   if (pool.length < 3) throw new Error('当前稀有度的剩余海克斯不足');
   next.augmentOffers = [];
   for (let index = 0; index < 3; index++) {

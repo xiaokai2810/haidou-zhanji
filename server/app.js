@@ -205,6 +205,13 @@ export async function createApp({
           return json(response, 200, squadPacket(updated, member.id));
         }
         if (request.method !== 'GET') throw httpError(405, '仅支持 GET');
+        // Compare the room revision only after authorization. Lobby changes do
+        // not necessarily change the game revision, but still need a snapshot.
+        const since = url.searchParams.getAll('since');
+        if (since.length === 1 && /^\d+$/.test(since[0]) && Number(since[0]) === room.revision) {
+          response.writeHead(204, {'Cache-Control': 'no-store'});
+          return response.end();
+        }
         return json(response, 200, squadPacket(room, member.id));
       }
       if (path === '/api/rooms' && request.method === 'POST') {

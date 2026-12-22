@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { createApp } from '../server/app.js';
+import { OBJECTIVES, previewObjective } from '../src/squad-engine.js';
 async function setup(t) {
   const dataDir = await mkdtemp(join(tmpdir(), 'squad-http-'));
   const app = await createApp({dataDir});
@@ -57,13 +58,10 @@ test('two commanders complete seven waves and persisted room retains ownership a
       }
       if(phase==='aftermath') {
         const objective=await req(`/${host.code}/actions`,{...data,type:'objective',objectiveId:'farm'},client.token);
-        // Use the documented engine objective id; invalid actions must not advance.
-        if(objective.status!==200){
-          const state=await req(`/${host.code}`,undefined,client.token);
-          const {OBJECTIVES}=await import('../src/squad-engine.js');
-          const id=OBJECTIVES.find(x=>x.id!=='backdoor')?.id;
-          assert.equal((await req(`/${host.code}/actions`,{...data,type:'objective',objectiveId:id},client.token)).status,200);
-        }
+        assert.equal(objective.status,400,'invalid actions must not advance');
+        const state=await req(`/${host.code}`,undefined,client.token);
+        const id=OBJECTIVES.find(x=>previewObjective(state.state,state.team,x.id).available).id;
+        assert.equal((await req(`/${host.code}/actions`,{...data,type:'objective',objectiveId:id},client.token)).status,200);
       }
       p=await req(`/${host.code}/actions`,{...data,type:'ready'},client.token);assert.equal(p.status,200,p.error);
     }
@@ -104,14 +102,20 @@ test('a captain cannot partially ready aftermath before selecting an objective, 
   assert.equal(unchanged.state.teams[0].objectiveId, null);
 
   assert.equal((await send(host, 'objective', 'aftermath', {objectiveId: 'farm_wave'})).status, 200);
+  assert.equal((await send(ally, 'objective', 'aftermath', {objectiveId: 'defend_tower'})).status, 403);
+  assert.equal((await req(`/${host.code}`, undefined, ally.token)).state.teams[0].objectiveId, 'farm_wave');
   assert.equal((await send(host, 'ready', 'aftermath')).status, 200);
   assert.equal((await send(ally, 'ready', 'aftermath')).status, 200);
+  const opponentView = await req(`/${host.code}`, undefined, rival.token);
+  assert.equal(opponentView.state.teams[0].objectiveId, null);
+  assert.deepEqual(opponentView.state.roundReport.objectives, []);
   assert.equal((await send(rival, 'objective', 'aftermath', {objectiveId: 'defend_tower'})).status, 200);
   packet = await send(rival, 'ready', 'aftermath');
   assert.equal(packet.status, 200, packet.error);
   assert.equal(packet.state.phase, 'report');
   assert.ok(packet.members.every(member => !member.ready));
   assert.equal(packet.state.roundReport.objectives.length, 2);
+  assert.deepEqual(packet.state.roundReport.objectives.map(o => o.id), ['farm_wave', 'defend_tower']);
 });
 
 test('unready restores personal editing before the team locks, but cannot reopen a locked team', async t => {
@@ -142,4 +146,98 @@ test('unready restores personal editing before the team locks, but cannot reopen
   assert.equal(packet.state.teams[0].ready, true);
   assert.equal(packet.state.teams[1].ready, false);
   assert.equal((await send(host, 'unready')).status, 409);
+});
+
+test('captains privately choose encounters and settlement charges each hero once after both teams lock', async t => {
+  const {req} = await setup(t);
+  const host = await req('', {name: 'captain'});
+  const ally = await req(`/${host.code}/join`, {name: 'ally', team: 0});
+  const rival = await req(`/${host.code}/join`, {name: 'rival', team: 1});
+  const clients = [host, ally, rival];
+  const send = (client, type, phase, extra = {}) => req(`/${host.code}/actions`, {
+    type, expectedPhase: phase, expectedRound: 1, ...extra,
+  }, client.token);
+  const read = client => req(`/${host.code}`, undefined, client.token);
+  const balances = packet => packet.state.teams.map(team => team.heroes.map(hero => hero.gold));
+  const assertPrivate = (packet, enemyTeam) => {
+    assert.equal(packet.state.teams[enemyTeam].eventChoiceId, null);
+    assert.ok(!Object.hasOwn(packet.state, 'eventSeed'));
+    assert.ok(!Object.hasOwn(packet.state, 'encounterSettlement'));
+  };
+  let packet = await req(`/${host.code}/actions`, {type: 'start'}, host.token);
+  for (const phase of ['draft', 'augment', 'shop']) {
+    assert.equal(packet.state.phase, phase);
+    for (const client of clients) {
+      // Keep starting gold so every randomly scheduled paid encounter is affordable.
+      if (phase !== 'shop') assert.equal((await send(client, 'auto', phase)).status, 200);
+      packet = await send(client, 'ready', phase);
+      assert.equal(packet.status, 200, packet.error);
+    }
+  }
+  assert.equal(packet.state.phase, 'plan');
+  for (const client of clients) assert.equal((await send(client, 'auto', 'plan')).status, 200);
+  const before = await read(host);
+  const beforeGold = balances(before);
+  const encounter = before.state.encounter;
+  const selected = encounter.choices.find(choice => choice.id !== encounter.defaultChoiceId && choice.costPerHero > 0 && choice.successChance === 1);
+  assert.ok(selected, 'the public event offers an affordable deterministic paid option');
+  assert.ok(beforeGold.flat().every(gold => gold >= selected.costPerHero));
+  assertPrivate(before, 1);
+  assert.deepEqual((await read(rival)).state.encounter, encounter, 'both teams receive the same public options');
+
+  const forbidden = await send(ally, 'event-choice', 'plan', {choiceId: selected.id});
+  assert.equal(forbidden.status, 403);
+  assert.match(forbidden.error, /队长/);
+  assert.equal((await read(host)).revision, before.revision, 'a forbidden choice does not mutate the room');
+  for (const captain of [host, rival]) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const chosen = await send(captain, 'event-choice', 'plan', {choiceId: selected.id});
+      assert.equal(chosen.status, 200, chosen.error);
+      assert.equal(chosen.state.teams[chosen.team].eventChoiceId, selected.id);
+      assert.deepEqual(balances(chosen), beforeGold, 'choosing or repeating a choice never charges gold');
+      assertPrivate(chosen, 1 - chosen.team);
+    }
+  }
+  assert.equal((await read(ally)).state.teams[0].eventChoiceId, selected.id, 'a teammate can see the captain choice');
+  assertPrivate(await read(rival), 0);
+
+  assert.equal((await send(host, 'ready', 'plan')).status, 200);
+  packet = await send(ally, 'ready', 'plan');
+  assert.equal(packet.status, 200, packet.error);
+  assert.equal(packet.state.teams[0].ready, true);
+  assert.equal(packet.state.teams[1].ready, false);
+  assert.equal(packet.state.roundReport, null);
+  assert.deepEqual(balances(packet), beforeGold, 'one team locking does not charge either team');
+  assertPrivate(await read(rival), 0);
+  packet = await send(rival, 'ready', 'plan');
+  assert.equal(packet.status, 200, packet.error);
+  assert.equal(packet.state.phase, 'aftermath');
+  const report = packet.state.roundReport;
+  assert.equal(report.encounterResults.length, 2);
+  assert.deepEqual(report.encounterResults.map(result => result.team).sort(), [0, 1]);
+  for (const result of report.encounterResults) {
+    assert.equal(result.choiceId, selected.id);
+    assert.equal(result.costPerHero, selected.costPerHero);
+    assert.equal(result.success, true);
+    packet.state.teams[result.team].heroes.forEach((hero, index) => {
+      assert.equal(hero.gold, beforeGold[result.team][index] - selected.costPerHero
+        + (result.effects.goldPerHero || 0) + report.gold[result.team][index], 'each hero pays exactly once alongside recorded battle income');
+    });
+  }
+  const settledGold = balances(packet);
+  const settledRevision = packet.revision;
+  for (const client of clients) {
+    const refreshed = await read(client);
+    assert.equal(refreshed.revision, settledRevision);
+    assert.deepEqual(balances(refreshed), settledGold, 'refresh and reconnect cannot settle the event again');
+    assert.deepEqual(refreshed.state.roundReport.encounterResults, report.encounterResults);
+    assert.ok(!Object.hasOwn(refreshed.state, 'eventSeed'));
+  }
+  assert.equal((await send(rival, 'ready', 'plan')).status, 409, 'a duplicate final ready is stale');
+  assert.equal((await send(host, 'event-choice', 'plan', {choiceId: encounter.defaultChoiceId})).status, 409, 'a stale choice cannot overwrite the result');
+  assert.equal((await send(host, 'event-choice', 'aftermath', {choiceId: encounter.defaultChoiceId})).status, 409, 'events cannot be changed after combat');
+  const unchanged = await read(host);
+  assert.equal(unchanged.revision, settledRevision);
+  assert.deepEqual(balances(unchanged), settledGold);
+  assert.deepEqual(unchanged.state.roundReport.encounterResults, report.encounterResults);
 });

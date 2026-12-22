@@ -49,7 +49,7 @@ function itemBonus(item) {
   };
 }
 
-export function computeBuild({ champion, level, augments, items, growth = {}, targetArmor = 100, targetMr = 100 }) {
+export function computeBuild({ champion, level, augments, items, growth = {}, augmentStages = [], targetArmor = 100, targetMr = 100 }) {
   if (!champion) return null;
   const c = champion.stats;
   const lv = clamp(Number(level) || 1, 1, 18);
@@ -101,7 +101,7 @@ export function computeBuild({ champion, level, augments, items, growth = {}, ta
     }
     if (augment.id === 'phenomenal_evil') {
       modeledAugments++;
-      flat.ap += growthValue(augment.id) + (index === 1 ? 40 : 0);
+      flat.ap += growthValue(augment.id) + ((augmentStages[index] ?? index + 1) === 2 ? 40 : 0);
     }
     if (augment.id === 'infinite_recursion') flat.haste += 3 * growthValue(augment.id);
   }

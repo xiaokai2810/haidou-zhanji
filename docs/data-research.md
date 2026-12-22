@@ -1,31 +1,43 @@
 # 海斗战记数据与机制核对
 
-核对日期：**2026-10-26（Asia/Shanghai）**。线上正式版本为 **26.21**，Riot Data Dragon 的对应资源编号为 **16.21.1**。26.22 的测试服消息不纳入本轮正式卡池。
+2026-12-22（北京时间）核对，当前游戏快照为 **26.24**，对应 Riot Data Dragon **16.24.1**。本次更新保留了 26.21 的所有英雄、装备和强化 ID。
 
-## 可核验来源
+## 这次变了什么
 
-- [Riot 26.21 更新公告](https://www.leagueoflegends.com/en-us/news/game-updates/league-of-legends-patch-26-21-notes/)：2026-10-20 发布；页面另含 10-22 热修。Mayhem 的新主题是 Journey to Stardom，公布 35 个新强化和 13 个移除强化，以及 K/DA、HEARTSTEEL、True Damage、Pentakill 等全局环境。其他模式的平衡条目不能当作 Mayhem 的独立参数。
-- [Riot 资源版本索引](https://ddragon.leagueoflegends.com/api/versions.json)、[中文英雄数据](https://ddragon.leagueoflegends.com/cdn/16.21.1/data/zh_CN/champion.json)、[中文装备数据](https://ddragon.leagueoflegends.com/cdn/16.21.1/data/zh_CN/item.json)：本次实际下载并验证版本一致。基础属性不包含全部模式专属修正。
-- [ARAMKit 当前强化目录](https://aramkit.cn/zh-CN/augments)：页面标示 16.21，数据日期 2026-10-25。各强化的中文效果、图标及稀有度来自其详情页。提取图标的文字替代信息，避免丢掉“法术强度”“最大法力值”等公式单位。
-- [ARAM Mayhem 当前目录](https://arammayhem.com/augments/)：页面同时含当前池和历史榜单，导入使用 `data-current-augment` 当前池，共 223 个记录；没有把历史排行榜当作最新卡池。其 JSON API 本次返回 403，因此改用公开页面。
-- [ARAMKit 稀有度概率](https://aramkit.cn/zh-CN/augment-rarity)：检索快照仍是 16.20 的样本，只可作随机阶段设计参考；不是 26.21 的官方抽卡概率。
+- [Riot 26.22 公告](https://www.leagueoflegends.com/en-us/news/game-updates/league-of-legends-patch-26-22-notes/)增加单曲红人和登峰造极境。吞噬灵魂每次定身获得 30 生命，第二次选择时的额外 300 生命独立计算。
+- [Riot 26.23 公告](https://www.leagueoflegends.com/en-us/news/game-updates/league-of-legends-patch-26-23-notes/)增加坚不可破、秘术卫士、史莱姆时间、超坚定风采。两种固定抗性强化都先加 20 点对应属性，再放大 25% 额外属性。
+- [Riot 26.24 公告](https://www.leagueoflegends.com/en-us/news/game-updates/league-of-legends-patch-26-24-notes/)调整多项伤害和生存效果。Big Shot 的攻击加成改为 40 点与 10% 额外攻击力，泰坦每 8 层成长一次。电涌力场改为持续 10 秒的区域技能。
+- [资源版本索引](https://ddragon.leagueoflegends.com/api/versions.json)、[中文英雄数据](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/zh_CN/champion.json)和[中文装备数据](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/zh_CN/item.json)覆盖 173 位英雄和 198 件装备。与旧快照相比，8 位英雄基础属性变化，多兰之弓、霸王血铠、冰脉护手的属性更新。装备包括组件、任务奖励与进化装备，其中只有符合购买条件的条目出现在商店。
 
-## 本次导入与限制
+## 发牌与兼容
 
-实际导入 **173 位英雄、198 件装备、220 个海克斯**，含官方新增的全部 **35 个**海克斯。220 个强化均取得 16.21 中文详情；旧版描述保留数为 0。`public/data/meta.json` 记录了版本、核对日期、数量、来源和模拟边界。
+[ARAMKit 强化表](https://aramkit.cn/zh-CN/augments)标注 16.24，数据日期为 2026-12-20。采用表内 234 个有明确可选阶段的强化，另将明确标注“不分阶段”的潘朵拉的盒子开放给所有阶段。5 条没有阶段和有效统计的条目不导入，另有 2 个旧 ID 仅供存档读取。旧档中的鲨鱼暴风和冰雪爆裂可以继续解析，新的抽选不会发出。最终共 **235 个可抽取强化，237 个可解析 ID**。
 
-当前目录的 `yowch_my_coins` 存在退池信息冲突，`one_trick_pony` 无法交叉确认当前稀有度与中文描述，`double_defense` 无法取得有效效果；三个条目暂不进入可抽取池，并在元数据列出。官方列出的 13 个退池条目全部排除，其中两个原本就不在旧目录中。目录覆盖率应如实显示，不能宣称完整还原所有模式效果。
+| 强化顺序 | 白银 | 黄金 | 棱彩 |
+| --- | ---: | ---: | ---: |
+| 第一次 | 69 | 90 | 71 |
+| 第二次 | 71 | 92 | 72 |
+| 第三次 | 71 | 92 | 72 |
+| 第四次 | 70 | 78 | 63 |
 
-装备保留 12 号地图对应的合法商店条目，包括 Mayhem 使用的特殊编号 `126697` 狂妄、`123430` 毁坏仪式和 `124011` 花晓之剑；新增多兰之弓、多兰之盔、暴食胫甲。破碎护臂是条件性隐藏变体，本轮不提供直接购买。进化装备和任务奖励仍不能直接从商店买到。
+阶段数字代表本局第几次选择强化。比如超凡邪恶只能在前三次出现，男爵之手从第二次开始出现。阶段分布采用社区目录观察结果，具体抽取概率由本站设定。
 
-新版本的选取率没有导入，因此 `pickRate` 为 `null`，旧选取率只保存在标明 26.20 的 `historicalPickRate`。缺失数据不应显示为 0 胜率，选取率也不能作为抽到某张卡的概率。
+[ARAM Mayhem 26.24 目录](https://arammayhem.com/augments/)用于核对英文名。两站的目录和部分名称有差别，发牌阶段和稀有度统一采用 ARAMKit 版本。35 项新增、补齐或调整的效果对照了中文详情页和补丁说明，其中 6 项为 26.22 和 26.23 官方新增。其余 202 项沿用旧说明，导入时清理重复单位。每项的 `sourcePatch` 标记效果说明的来源版本，`offerStages` 记录本次核对的阶段，空数组只用于存档兼容。
 
-成长数值按本局团战累计。未取得可核验的全服终局平均叠层，不能把预设数字宣传为真实平均值。七波等级、伤亡、经济、压力、彩蛋概率和收益封顶均属本站玩法设计；真实游戏没有这套七回合裁判系统。
+## 模拟边界
+
+七波商店可购买 **185 件**物品。235 张可选强化中，有 **44 张**通过 `isModeledAugment` 标注为单独建模，涵盖面板、触发、成长和装备升级等不同类型。其余卡片按类别、稀有度和联动条件折算为简化效果。选择页面会区分两类卡片。
+
+本局叠层按实际团战累计，尚无可核验的全服终局平均叠层。七波等级、伤亡、经济、压力、成就概率和封顶均属本站设计。基础属性没有覆盖每个模式专属修正。卡面展示参考规则，游戏中技能命中、距离和连锁反应会被简化。
+
+保留的历史选取率通过 `historicalPickRatePatch` 标明版本，当前 `pickRate` 为空。选取率不参与抽取和胜负判定。
 
 ## 已核对的面板参数
 
-| 项目 | 26.21 可确认的规则 | 本站处理 |
+| 项目 | 参考规则 | 本站处理 |
 | --- | --- | --- |
+| [钢化你心](https://arammayhem.com/zh-cn/augments/quest-steel-your-heart/) | 心之钢累计 300 点后，已有与后续叠层变为三倍 | 达标时只转换一次，之后每波只放大新增部分，本站上限 2200 点 |
+| [王冠之重](https://aramkit.cn/zh-CN/augments/heavy-is-the-crown?dataset=high) | 参与击杀叠层，死亡损失一半 | 每波累计击杀和助攻，上限 20 层，阵亡保留一半并向下取整 |
 | 灵巧 / 循环往复 | 60% 攻速 / 60 急速 | 原参数正确 |
 | 歌利亚巨人 | 35% 生命、15% 适应之力 | 原参数正确 |
 | 星界躯体 | 1500 生命、伤害降低 10% | 原参数正确 |
@@ -58,6 +70,6 @@
 
 ## 更新与验证
 
-运行 `python3 scripts/update-data.py`。脚本钉住 26.21 / 16.21.1 并检查源数据版本；跨版本更新前需要审查官方新增/退池清单。公共页面保存在系统临时目录的 `haidou-data-26-21/`，用于本次快照的可重复生成；若要检查同版本热修，先清空该快照缓存。
+使用 Python 3.9 以上及 Node.js 22.15 以上运行 `python3 scripts/update-data.py`。Node 用于解析部分站点返回的 Brotli 或 Zstandard 压缩。脚本会读入旧目录以保留稳定 ID 和既有说明，并检查版本、名称、稀有度、阶段、数量和存档兼容性。临时缓存位于系统临时目录下的 `haidou-data-26-24/`。如需核实同版本热修，请使用新的临时目录并再次核对日期。
 
-`node --test tests/data-refresh.test.js` 覆盖新版卡池、特殊装备编号、低等级法强成长以及当前装备层数转换。目录可核验不意味着所有技能已完整建模，界面应保留模拟说明。
+跨版本时先复核 Riot 公告、强化详情和旧 ID 去向，再更新脚本中的版本、`SUMMARY`、`NEW` 与 `COMPAT`。运行 `node --test tests/data-refresh.test.js` 核验目录、阶段、特殊装备、面板与成长换算。

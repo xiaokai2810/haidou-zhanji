@@ -25,7 +25,7 @@ const BOT_AUGMENTS = {
   Support: ['recursion', 'goliath', 'witchful_thinking', 'deft'],
 };
 const IMMEDIATE_AUGMENT_GOLD = {
-  donation: 1750, upgrade_infinity_edge: 500, upgrade_collector: 250,
+  donation: 1750, upgrade_deaths_dance: 250, upgrade_sundered_sky: 500, upgrade_ravenous_hydra: 500, upgrade_infinity_edge: 500, upgrade_collector: 250,
   upgrade_immolate: 250, upgrade_sheen: 250,
 };
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -54,7 +54,7 @@ function drawHeroOffers(room, seat, db) {
 function drawAugments(room, seat, db) {
   const player = room.players[seat];
   const seen = new Set([...player.seenAugmentIds, ...player.augmentIds]);
-  const pool = db.augments.filter(card => card.rarity === room.offerRarity && !seen.has(card.id));
+  const pool = db.augments.filter(card => card.rarity === room.offerRarity && (!card.offerStages || card.offerStages.includes(room.round)) && !seen.has(card.id));
   if (pool.length < 3) throw new Error('当前稀有度的海克斯候选不足');
   player.augmentOffers = Array.from({ length: 3 }, () => draw(room, pool).id);
   player.seenAugmentIds.push(...player.augmentOffers);
@@ -225,7 +225,7 @@ export function actDuel(room, seat, action, db, now = Date.now()) {
       requirePhase(next, 'augment', seat);
       if (player.augmentRerollsRemaining < 1) throw new Error('本轮刷新机会已用完');
       const seen = new Set([...player.seenAugmentIds, ...player.augmentIds]);
-      const pool = db.augments.filter(card => card.rarity === next.offerRarity && !seen.has(card.id));
+      const pool = db.augments.filter(card => card.rarity === next.offerRarity && (!card.offerStages || card.offerStages.includes(next.round)) && !seen.has(card.id));
       if (pool.length < 3) throw new Error('剩余海克斯候选不足');
       player.augmentOffers = Array.from({ length: 3 }, () => draw(next, pool).id);
       player.seenAugmentIds.push(...player.augmentOffers);

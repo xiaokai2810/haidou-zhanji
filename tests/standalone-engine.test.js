@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createDuel, joinDuel, actDuel } from '../src/duel-engine.js';
 import {
   createStandaloneGame, swapHeroFromBench, chooseHero, rerollAugments,
   chooseAugment, buyItem, sellItem, getSynergies, startFight,
@@ -59,6 +60,23 @@ test('augment offers remain three unique cards with one adapted whole-set reroll
   const picked = chooseAugment(refreshed, refreshed.augmentOffers[0].id, db);
   assert.equal(picked.phase, 'shop');
   assert.equal(picked.player.augmentIds.length, 1);
+});
+
+test('classic solo and duel omit retired and later-stage cards on both initial draft and redraw',()=>{
+  const catalog={...db,augments:['silver','gold','prismatic'].flatMap(rarity=>
+    Array.from({length:20},(_,i)=>({id:rarity+i,rarity,offerStages:i<6?[1]:i%2?[3,4]:[]})))};
+  const first=new Set(catalog.augments.filter(c=>c.offerStages.includes(1)).map(c=>c.id));
+  const solo=start(30);
+  const draft=chooseHero(solo,solo.heroOffers[0].id,catalog);
+  const rerolled=rerollAugments(draft,catalog);
+  assert.ok([...draft.augmentOffers,...rerolled.augmentOffers].every(c=>first.has(c.id)));
+  let room=joinDuel(createDuel({db:catalog,seed:11}),{db:catalog});
+  for(const i of [0,1])room=actDuel(room,i,{type:'choose_hero',championId:room.players[i].heroOffers[0]},catalog);
+  for(const i of [0,1]){
+    assert.ok(room.players[i].augmentOffers.every(id=>first.has(id)));
+    room=actDuel(room,i,{type:'reroll_augment'},catalog);
+    assert.ok(room.players[i].augmentOffers.every(id=>first.has(id)));
+  }
 });
 
 test('immediate gold augments credit their stated amount when chosen', () => {
